@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Műsorújság</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: sticky toolbar on top, one row per channel (now + next), tap a row to unfold the upcoming schedule. */
+:root{
+  --bg:#f3f5f9;--surface:#ffffff;--fg:#14181f;--muted:#5d6675;--line:#dfe3ea;
+  --accent:#2557d6;--accent-fg:#ffffff;--live:#d6342b;--track:#e3e8f1;--warn-bg:#fff4d6;--warn-fg:#6b4a00;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-display:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1218;--surface:#161c26;--fg:#e8ecf3;--muted:#9099a8;--line:#262e3b;
+  --accent:#7aa2ff;--accent-fg:#0e1218;--live:#ff6b5e;--track:#2a3342;--warn-bg:#3a2e0d;--warn-fg:#f2d48a;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1218;--surface:#161c26;--fg:#e8ecf3;--muted:#9099a8;--line:#262e3b;
+  --accent:#7aa2ff;--accent-fg:#0e1218;--live:#ff6b5e;--track:#2a3342;--warn-bg:#3a2e0d;--warn-fg:#f2d48a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  padding-block:0 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.wrap{max-width:980px;margin:0 auto}
+header.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:14px 0 10px;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+h1{font-family:var(--font-display);font-size:1.6rem;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.clock{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.9rem}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tools>*{min-width:0}
+input[type=search],input[type=datetime-local]{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+input[type=search]{flex:1 1 180px}
+button,.btn{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--accent)}
+button.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.meta{color:var(--muted);font-size:.82rem;margin:10px 0 0}
+.notice{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:10px 12px;margin:14px 0 0;font-size:.9rem}
+.notice b{font-weight:600}
+ul.list{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+li.ch{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.row{display:grid;grid-template-columns:auto 150px minmax(0,1fr) minmax(0,.8fr);gap:6px 14px;align-items:center;padding:12px 14px;cursor:pointer}
+.star{background:none;border:0;padding:2px 4px;font-size:1.15rem;line-height:1;color:var(--muted)}
+.star.on{color:var(--accent)}
+.name{font-family:var(--font-display);font-weight:700;overflow-wrap:anywhere}
+.now{min-width:0}
+.now .t{font-weight:600;overflow-wrap:anywhere}
+.sub{color:var(--muted);font-size:.82rem;font-variant-numeric:tabular-nums}
+.live{color:var(--live);font-weight:600;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;margin-right:6px}
+.bar-track{height:4px;border-radius:2px;background:var(--track);margin-top:6px;overflow:hidden}
+.bar-fill{height:100%;background:var(--accent)}
+.next{min-width:0;color:var(--muted);font-size:.88rem;overflow-wrap:anywhere}
+.next b{color:var(--fg);font-weight:500}
+.detail{border-top:1px solid var(--line);padding:6px 14px 12px}
+.detail ol{list-style:none;margin:0;padding:0}
+.detail li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.detail li:last-child{border-bottom:0}
+.detail time{font-variant-numeric:tabular-nums;color:var(--muted)}
+.detail .cur{color:var(--accent);font-weight:600}
+.detail .d{color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.empty{color:var(--muted);padding:28px 0;text-align:center}
+.drop{outline:2px dashed var(--accent);outline-offset:-6px}
+@media (max-width:640px){
+  .row{grid-template-columns:auto minmax(0,1fr);}
+  .row .now,.row .next{grid-column:2}
+}
+@media (prefers-reduced-motion:no-preference){.bar-fill{transition:width .6s}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <div class="top">
+      <h1>Műsorújság</h1>
+      <div class="clock" id="clock"></div>
+    </div>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Keresés csatornára vagy műsorra" aria-label="Keresés">
+      <input type="datetime-local" id="at" aria-label="Időpont">
+      <button id="nowBtn" class="on">Most</button>
+      <button id="favBtn" aria-pressed="false">★ Kedvencek</button>
+      <label class="btn primary" for="file">EPG betöltése</label>
+      <input type="file" id="file" accept=".xml,.gz,.xml.gz,application/gzip,text/xml" hidden>
+    </div>
+    <p class="meta" id="meta"></p>
+  </header>
+  <div id="notice"></div>
+  <ul class="list" id="list"></ul>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var state={channels:[],source:'',demo:true,at:null,fav:false,q:'',open:{},favs:{}};
+  var DB='epg-guide';
+
+  /* ---------- helpers ---------- */
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function hm(t){return new Date(t).toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'})}
+  function day(t){return new Date(t).toLocaleDateString('hu-HU',{month:'short',day:'numeric',weekday:'short'})}
+  function parseTs(s){
+    var m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*([+-])?(\d\d)?(\d\d)?/.exec((s||'').trim());
+    if(!m)return NaN;
+    var t=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0));
+    if(m[7]){var off=(+m[8]*60+ +(m[9]||0))*(m[7]==='-'?-1:1);t-=off*60000}
+    return t;
+  }
+  function pad(n){return n<10?'0'+n:''+n}
+  function toLocalInput(t){var d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
+  function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+
+  /* ---------- demo data (clearly marked in the UI) ---------- */
+  function demo(){
+    var base=new Date();base.setHours(0,0,0,0);var b=base.getTime()-86400000;
+    var names=['M1','Duna','RTL','TV2','Viasat 3','Cool'];
+    var titles=['Híradó','Reggeli műsor','Időjárás','Délutáni film','Sorozat','Magazin','Kvíz','Dokumentumfilm','Esti film','Késő esti beszélgetés'];
+    return names.map(function(n,ci){
+      var progs=[],t=b+ci*13*60000,i=ci;
+      while(t<b+4*86400000){
+        var len=(25+((i*17+ci*7)%9)*10)*60000;
+        progs.push({s:t,e:t+len,title:titles[i%titles.length]+' (minta)',desc:'',cat:''});
+        t+=len;i++;
+      }
+      return {id:'demo'+ci,name:n,progs:progs};
+    });
+  }
+
+  /* ---------- loading & parsing ---------- */
+  async function readText(buf){
+    var u8=new Uint8Array(buf);
+    if(u8[0]===0x1f&&u8[1]===0x8b){
+      if(typeof DecompressionStream==='undefined')throw new Error('A böngésző nem tudja kicsomagolni a .gz fájlt. Csomagold ki, és az .xml fájlt töltsd be.');
+      var ds=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(ds).text();
+    }
+    return new TextDecoder('utf-8').decode(u8);
+  }
+  function parseXmltv(text){
+    var doc=new DOMParser().parseFromString(text,'application/xml');
+    if(doc.getElementsByTagName('parsererror').length)throw new Error('A fájl nem érvényes XMLTV.');
+    var map={},order=[];
+    var chs=doc.getElementsByTagName('channel');
+    for(var i=0;i<chs.length;i++){
+      var id=chs[i].getAttribute('id');var dn=chs[i].getElementsByTagName('display-name')[0];
+      map[id]={id:id,name:(dn&&dn.textContent.trim())||id,progs:[]};order.push(id);
+    }
+    var ps=doc.getElementsByTagName('programme');
+    function pick(el,tag){
+      var n=el.getElementsByTagName(tag);if(!n.length)return '';
+      for(var k=0;k<n.length;k++)if(n[k].getAttribute('lang')==='hu')return n[k].textContent.trim();
+      return n[0].textContent.trim();
+    }
+    for(var j=0;j<ps.length;j++){
+      var p=ps[j],c=map[p.getAttribute('channel')];
+      if(!c)continue;
+      var s=parseTs(p.getAttribute('start')),e=parseTs(p.getAttribute('stop'));
+      if(isNaN(s))continue;
+      c.progs.push({s:s,e:e,title:pick(p,'title'),desc:pick(p,'desc'),cat:pick(p,'category')});
+    }
+    var out=[];
+    order.forEach(function(id){
+      var c=map[id];if(!c.progs.length)return;
+      c.progs.sort(function(a,b){return a.s-b.s});
+      for(var k=0;k<c.progs.length;k++){
+        var pr=c.progs[k];
+        if(isNaN(pr.e)||pr.e<=pr.s)pr.e=k+1<c.progs.length?c.progs[k+1].s:pr.s+3600000;
+      }
+      out.push(c);
+    });
+    if(!out.length)throw new Error('A fájlban nincs műsoradat.');
+    return out;
+  }
+  async function loadBuffer(buf,name,save){
+    $('notice').innerHTML='<div class="notice">Feldolgozás…</div>';
+    await new Promise(function(r){setTimeout(r,30)});
+    try{
+      var text=await readText(buf);
+      state.channels=parseXmltv(text);state.source=name;state.demo=false;
+      $('notice').innerHTML='';
+      if(save)saveFile(buf,name);
+    }catch(err){
+      $('notice').innerHTML='<div class="notice"><b>Nem sikerült betölteni.</b> '+esc(err.message)+'</div>';
+    }
+    render();
+  }
+
+  /* ---------- keep the loaded file in this browser ---------- */
+  function idb(){return new Promise(function(res,rej){var r=indexedDB.open(DB,1);r.onupgradeneeded=function(){r.result.createObjectStore('f')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
+  async function saveFile(buf,name){try{var db=await idb();db.transaction('f','readwrite').objectStore('f').put({buf:buf,name:name},'last')}catch(e){}}
+  async function restoreFile(){
+    try{
+      var db=await idb();
+      var rec=await new Promise(function(res,rej){var q=db.transaction('f').objectStore('f').get('last');q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}});
+      if(rec&&rec.buf)await loadBuffer(rec.buf,rec.name,false);
+    }catch(e){}
+  }
+
+  /* ---------- rendering ---------- */
+  function atTime(){return state.at||Date.now()}
+  function curIdx(c,t){for(var i=0;i<c.progs.length;i++){if(c.progs[i].s<=t&&t<c.progs[i].e)return i}return -1}
+  function nextIdx(c,t){for(var i=0;i<c.progs.length;i++){if(c.progs[i].s>t)return i}return -1}
+
+  function render(){
+    var t=atTime(),q=state.q.toLowerCase(),html='',shown=0;
+    var minS=Infinity,maxE=-Infinity;
+    state.channels.forEach(function(c){
+      var f=c.progs[0].s,l=c.progs[c.progs.length-1].e;
+      if(f<minS)minS=f;if(l>maxE)maxE=l;
+    });
+    state.channels.forEach(function(c){
+      if(state.fav&&!state.favs[c.id])return;
+      var ci=curIdx(c,t),ni=ci>=0?(c.progs[ci+1]?ci+1:-1):nextIdx(c,t);
+      var cur=ci>=0?c.progs[ci]:null,nx=ni>=0?c.progs[ni]:null;
+      if(q){
+        var hay=(c.name+' '+(cur?cur.title:'')+' '+(nx?nx.title:'')).toLowerCase();
+        if(hay.indexOf(q)<0)return;
+      }
+      shown++;
+      var open=!!state.open[c.id];
+      var nowHtml=cur
+        ?'<div class="t">'+(state.at?'':'<span class="live">Most</span>')+esc(cur.title||'Ismeretlen')+'</div>'+
+         '<div class="sub">'+hm(cur.s)+' – '+hm(cur.e)+' · '+(t<cur.e?'még '+Math.max(1,Math.round((cur.e-t)/60000))+' perc':'')+'</div>'+
+         '<div class="bar-track"><div class="bar-fill" style="width:'+Math.min(100,Math.max(0,(t-cur.s)/(cur.e-cur.s)*100)).toFixed(1)+'%"></div></div>'
+        :'<div class="sub">Nincs adat erre az időpontra</div>';
+      var nextHtml=nx?'<div class="sub">Következik · '+hm(nx.s)+'</div><b>'+esc(nx.title||'Ismeretlen')+'</b>':'';
+      html+='<li class="ch"><div class="row" data-ch="'+esc(c.id)+'" role="button" tabindex="0" aria-expanded="'+open+'">'+
+        '<button class="star'+(state.favs[c.id]?' on':'')+'" data-star="'+esc(c.id)+'" aria-label="Kedvenc" aria-pressed="'+!!state.favs[c.id]+'">'+(state.favs[c.id]?'★':'☆')+'</button>'+
+        '<div class="name">'+esc(c.name)+'</div><div class="now">'+nowHtml+'</div><div class="next">'+nextHtml+'</div></div>';
+      if(open){
+        var from=ci>=0?ci:Math.max(0,ni),items=c.progs.slice(from,from+40),lastDay='';
+        html+='<div class="detail"><ol>';
+        items.forEach(function(p,k){
+          var d=day(p.s);
+          if(d!==lastDay){lastDay=d;html+='<li style="display:block"><span class="sub">'+esc(d)+'</span></li>'}
+          html+='<li><time>'+hm(p.s)+'</time><div><span class="'+((from+k)===ci?'cur':'')+'">'+esc(p.title||'Ismeretlen')+'</span>'+
+            (p.cat?' <span class="sub">· '+esc(p.cat)+'</span>':'')+(p.desc?'<div class="d">'+esc(p.desc)+'</div>':'')+'</div></li>';
+        });
+        html+='</ol></div>';
+      }
+      html+='</li>';
+    });
+    $('list').innerHTML=html||'<li class="empty">Nincs találat.</li>';
+    $('meta').textContent=state.demo
+      ?'Minta adatok látszanak.'
+      :state.source+' · '+state.channels.length+' csatorna · '+day(minS)+' – '+day(maxE);
+    if(state.demo&&!$('notice').innerHTML){
+      $('notice').innerHTML='<div class="notice"><b>Minta adatok.</b> Töltsd be a <code>hungary.xml.gz</code> fájlt az „EPG betöltése” gombbal (vagy húzd az oldalra). A .gz kicsomagolását a böngésző végzi.</div>';
+    }
+    if(!state.demo&&state.channels.length&&!state.at&&maxE<Date.now()){
+      $('notice').innerHTML='<div class="notice"><b>Lejárt adatok.</b> A fájl műsorai már véget értek, tölts be frissebbet.</div>';
+    }
+  }
+  function tick(){
+    $('clock').textContent=new Date().toLocaleString('hu-HU',{weekday:'long',hour:'2-digit',minute:'2-digit'});
+    if(!state.at)render();
+  }
+
+  /* ---------- events ---------- */
+  $('file').addEventListener('change',async function(e){
+    var f=e.target.files[0];if(!f)return;
+    await loadBuffer(await f.arrayBuffer(),f.name,true);e.target.value='';
+  });
+  $('q').addEventListener('input',function(e){state.q=e.target.value;render()});
+  $('at').addEventListener('change',function(e){
+    var v=e.target.value;state.at=v?new Date(v).getTime():null;
+    $('nowBtn').classList.toggle('on',!state.at);render();
+  });
+  $('nowBtn').addEventListener('click',function(){state.at=null;$('at').value=toLocalInput(Date.now());$('nowBtn').classList.add('on');render()});
+  $('favBtn').addEventListener('click',function(){
+    state.fav=!state.fav;this.classList.toggle('on',state.fav);this.setAttribute('aria-pressed',state.fav);render();
+  });
+  function onList(e){
+    var star=e.target.closest('[data-star]');
+    if(star){
+      var id=star.getAttribute('data-star');
+      if(state.favs[id])delete state.favs[id];else state.favs[id]=1;
+      lsSet('epg-favs',JSON.stringify(state.favs));render();e.stopPropagation();return;
+    }
+    var row=e.target.closest('[data-ch]');
+    if(row){var cid=row.getAttribute('data-ch');state.open[cid]=!state.open[cid];render()}
+  }
+  $('list').addEventListener('click',onList);
+  $('list').addEventListener('keydown',function(e){
+    if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-ch]')){e.preventDefault();onList(e)}
+  });
+  ['dragover','dragenter'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();document.body.classList.add('drop')})});
+  ['dragleave','drop'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();document.body.classList.remove('drop')})});
+  document.addEventListener('drop',async function(e){
+    var f=e.dataTransfer&&e.dataTransfer.files[0];if(!f)return;
+    await loadBuffer(await f.arrayBuffer(),f.name,true);
+  });
+
+  /* ---------- boot ---------- */
+  try{state.favs=JSON.parse(lsGet('epg-favs')||'{}')||{}}catch(e){state.favs={}}
+  state.channels=demo();
+  $('at').value=toLocalInput(Date.now());
+  tick();setInterval(tick,30000);
+  restoreFile();
+})();
+</script>
+
+</body>
+</html>
